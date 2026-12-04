@@ -145,6 +145,30 @@ void displayIntakeLCD(float distance)
         }
     }
 
+    // Set LED states
+    if (percent >= 100)
+    {
+        redState = 0;
+        yellowState = 0;
+        greenState = 1;
+    }
+    else if (percent <= 45)
+    {
+        redState = 1;
+        yellowState = 0;
+        greenState = 0;
+    }
+    else
+    {
+        redState = 0;
+        yellowState = 1;
+        greenState = 0;
+    }
+
+    digitalWrite(redLed, redState);
+    digitalWrite(yellowLed, yellowState);
+    digitalWrite(greenLed, greenState);
+
     lcd.clear();
     lcd.setCursor(0, 0);
     lcd.print("Intake Progress:");
