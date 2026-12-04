@@ -6,6 +6,24 @@ SoftwareSerial xiaoSerial(2, 7); // RX, TX
 
 /* Function Prototype*/
 void displayIntakeLCD(float distance);
+void sendHydrationUpdate(int percent);
+
+/* Macros */
+const int greenLed = 13;
+const int yellowLed = A5;
+const int redLed = A4;
+int greenState = 0;
+int yellowState = 0;
+int redState = 0;
+const unsigned long interval = 60000UL; // 1 minute
+unsigned long currentMillis = 0;
+unsigned long previousMillis = 0;
+const int buttonPin = A2;
+const bool previousButtonState = LOW;
+const bool currentButtonState = LOW;
+
+
+
 
 
 // Create a code for driving the display.
@@ -19,13 +37,21 @@ float daily_intake_cm = 84.0; // 125.0 oz / (21 cm/32 oz*height of nalgene/capac
 void setup()
 {
 
+    /* Set Pins */
+    pinMode(redLed, OUTPUT);
+    pinMode(greenLed, OUTPUT);
+    pinMode(yellowLed, OUTPUT);
+    pinMode(A0, INPUT);
+    pinMode(buttonPin, INPUT); 
+
+    /* Begin Serial communication */
     Serial.begin(9600);
     xiaoSerial.begin(9600);
 
     benchmark_distance  = hc.dist();
     delay(600);                 // we suggest to use over 60ms measurement cycle, in order to prevent trigger signal to the echo signal.
 
-
+    // clear and set lcd screen
     lcd.begin(16, 2);
     lcd.clear();
 
@@ -43,8 +69,9 @@ void setup()
 void loop()
 {
 
+    // get current distance
     float current_distance = hc.dist();
-    delay(4000);
+    delay(600);
 
     // This means there has been a refilling of the water bottle
     if((current_distance - benchmark_distance) < 0)
@@ -62,54 +89,81 @@ void loop()
         if(diffy <= 0.4 && diffy >= 0.0)
         {
             // do nothing;
-        }else{
-        benchmark_distance = current_distance; // reset benchmark to current distance
-        daily_intake_cm = daily_intake_cm - diffy; // updating our progress
-        displayIntakeLCD(daily_intake_cm);
+        }else
+        {
+            benchmark_distance = current_distance; // reset benchmark to current distance
+            daily_intake_cm = daily_intake_cm - diffy; // updating our progress
+            displayIntakeLCD(daily_intake_cm);
         }
-
-
-
     }
 
+    float totalProg =
+        ((84.0 - daily_intake_cm) / 84.0) * 100.0;
 
+    int percent =
+        constrain((int)round(totalProg), 0, 100);
+
+    currentMillis = millis();
+
+    bool timerDue =
+        currentMillis - previousMillis >= interval;
+
+    static bool previousButtonState = LOW;
+    bool currentButtonState = digitalRead(buttonPin);
+
+    // Send only once when the button is initially pressed.
+    bool buttonPressed =
+        currentButtonState == HIGH &&
+        previousButtonState == LOW;
+
+    if (timerDue || buttonPressed)
+    {
+        sendHydrationUpdate(percent);
+
+        if (timerDue)
+        {
+            previousMillis = currentMillis;
+        }
+    }
+
+    previousButtonState = currentButtonState;
 }
-
 
 
 void displayIntakeLCD(float distance)
 {
+    float totalProg = ((84.0 - distance) / 84.0) * 100.0;
+    int percent = constrain((int)round(totalProg), 0, 100);
 
-    lcd.begin(16, 2);
-    lcd.clear();
-
-    /* Calculate total progress so far */
-    float total_prog = ((84.0 - distance) / 84.0) * 100.0;
-
-    if(total_prog >= 100.0)
-    {
-    // Print for the new screen of the system preference.
-    lcd.setCursor(0, 0);
-    lcd.print("Intake Progress:");   
-    lcd.setCursor(0, 1);
-    lcd.print(100);
-    lcd.print("%");
-    delay(1500);
-    xiaoSerial.print("100% Hydration");
-        
-    }else
-
-    {// Print for the new screen of the system preference.
-    lcd.setCursor(0, 0);
-    lcd.print("Intake Progress:");   
-    lcd.setCursor(0, 1);
-    lcd.print(total_prog);
-    lcd.print("%");
-    delay(1500);
-    xiaoSerial.print("Daily Hydration: ");
-    xiaoSerial.print((int)total_prog);
-    xiaoSerial.println("%");
-    delay(250);
+    if (digitalRead(buttonPin) == HIGH) {
+        if (percent >= 100) {
+            xiaoSerial.println("100% Hydration");
+        } else {
+            xiaoSerial.print("Daily Hydration: ");
+            xiaoSerial.print(percent);
+            xiaoSerial.println("%");
+        }
     }
 
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print("Intake Progress:");
+    lcd.setCursor(0, 1);
+    lcd.print(percent);
+    lcd.print("%");
+
+}
+
+void sendHydrationUpdate(int percent)
+{
+    if (percent >= 100)
+    {
+        xiaoSerial.println("100% Hydration");
+    }
+    else
+    {
+        xiaoSerial.print("Daily Hydration: ");
+        xiaoSerial.print(percent);
+        xiaoSerial.println("%");
+    }
 }
